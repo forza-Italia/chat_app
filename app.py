@@ -44,7 +44,8 @@ MODELS = {
     "gpt-4o-mini": "openai/gpt-4o-mini",
     "deepseek-chat": "deepseek/deepseek-chat",
     "deepseek-r1": "deepseek/deepseek-r1",
-}
+    "deepseek-coder-v2": "deepseek/deepseek-coder"
+}   
 
 conversations = {}
 
@@ -323,10 +324,12 @@ def chat_stream():
     message = data.get('message', '')
     model_key = data.get('model', 'claude-4-sonnet')
     session_id = data.get('session_id', 'default')
-    images = data.get('images', [])  # 图片数据（base64）
+    images = data.get('images', [])
     
-    model = MODELS.get(model_key, model_key)
-    
+    # 🔥 修复：使用用户选择的模型，而不是硬编码
+    model = MODELS.get(model_key, MODELS['claude-4-sonnet'])
+    print(f"[MODEL] session={session_id} model_key={model_key} model={model}", flush=True)
+
     if session_id not in conversations:
         conversations[session_id] = []
     
@@ -371,23 +374,13 @@ def chat_stream():
     
     # 添加图片内容
     for img_data in images:
-        # img_data 格式: data:image/png;base64,xxxxx
         if img_data.startswith('data:image'):
-            # 提取 MIME 类型和 base64 数据
-            parts = img_data.split(',', 1)
-            if len(parts) == 2:
-                mime_part = parts[0]  # data:image/png;base64
-                base64_data = parts[1]
-                
-                # 提取 MIME 类型
-                media_type = mime_part.split(';')[0].split(':')[1]  # image/png
-                
-                user_message["content"].append({
-                    "type": "image_url",
-                    "image_url": {
-                        "url": img_data
-                    }
-                })
+            user_message["content"].append({
+                "type": "image_url",
+                "image_url": {
+                    "url": img_data
+                }
+            })
     
     history.append(user_message)
     
@@ -406,7 +399,6 @@ def chat_stream():
             iteration = 0
             
             while iteration < max_iterations:
-                # 检查是否被取消
                 if active_requests.get(request_id, {}).get("cancelled"):
                     yield f"data: {json.dumps({'content': '\n\n⏹️ 已停止生成'})}\n\n"
                     yield f"data: {json.dumps({'done': True})}\n\n"
@@ -435,7 +427,6 @@ def chat_stream():
                         response.raise_for_status()
                         
                         for line in response.iter_lines():
-                            # 检查是否被取消
                             if active_requests.get(request_id, {}).get("cancelled"):
                                 yield f"data: {json.dumps({'content': '\n\n⏹️ 已停止生成'})}\n\n"
                                 yield f"data: {json.dumps({'done': True})}\n\n"
@@ -462,22 +453,18 @@ def chat_stream():
                     tool_calls = parse_tool_calls(full_response)
                     
                     if tool_calls:
-                        # 执行工具
                         tool_results = execute_tools(tool_calls, session_id)
                         
-                        # 发送工具执行结果
                         for result in tool_results:
                             result_msg = f"\n\n🔧 工具执行: {result['tool']}\n{result['result']}\n"
                             yield f"data: {json.dumps({'content': result_msg})}\n\n"
                         
-                        # 将结果添加到历史
                         history.append({"role": "assistant", "content": full_response})
                         tool_result_text = "\n".join([r['result'] for r in tool_results])
                         history.append({"role": "user", "content": f"工具执行结果:\n{tool_result_text}\n\n请基于这些结果继续回复用户。"})
                         
                         continue
                     else:
-                        # 没有工具调用，结束
                         history.append({"role": "assistant", "content": full_response})
                         yield f"data: {json.dumps({'done': True})}\n\n"
                         break
@@ -486,7 +473,6 @@ def chat_stream():
                     yield f"data: {json.dumps({'error': str(e)})}\n\n"
                     break
         finally:
-            # 清理请求
             if request_id in active_requests:
                 del active_requests[request_id]
     
@@ -506,7 +492,6 @@ def cancel_chat():
     data = request.json
     session_id = data.get('session_id', 'default')
     
-    # 标记所有该 session 的请求为取消
     for request_id in list(active_requests.keys()):
         if request_id.startswith(session_id):
             active_requests[request_id]["cancelled"] = True
@@ -541,4 +526,5 @@ if __name__ == '__main__':
     print("  ✅ 设置项目路径")
     print("  ✅ 停止生成")
     print("  ✅ 图片上传识别")
+    print("  ✅ 鼠标悬停暂停滚动")
     app.run(host='0.0.0.0', port=5000, debug=True)

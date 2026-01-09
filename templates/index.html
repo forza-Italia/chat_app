@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>我就不搭理你怎么了</title>
+    <title>AI 助手增强版</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
@@ -94,7 +94,34 @@
             flex: 1;
             overflow-y: auto;
             padding: 20px;
-            background: #fff9e6;  /* 米黄色背景 */
+            background: #fff9e6;
+            position: relative;
+            /* 🔥 添加：平滑滚动 */
+            scroll-behavior: smooth;
+        }
+        /* 🔥 新增：滚动提示 */
+        .scroll-indicator {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(102, 126, 234, 0.9);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 20px;
+            cursor: pointer;
+            display: none;
+            align-items: center;
+            gap: 5px;
+            z-index: 10;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            animation: bounce 2s infinite;
+        }
+        .scroll-indicator.show {
+            display: flex;
+        }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
         }
         .message {
             margin-bottom: 20px;
@@ -133,9 +160,8 @@
             border: 1px solid #e0e0e0;
             color: #333;
         }
-        /* Markdown 代码块样式 - 米黄色 */
         .message-content pre {
-            background: #fef5dc !important;  /* 米黄色代码块背景 */
+            background: #fef5dc !important;
             padding: 15px;
             border-radius: 8px;
             overflow-x: auto;
@@ -155,7 +181,6 @@
             font-size: 0.9em;
             color: #333;
         }
-        /* 覆盖 highlight.js 的颜色 */
         .hljs {
             background: #fef5dc !important;
             color: #333 !important;
@@ -401,8 +426,6 @@
         .notification.error {
             border-left: 4px solid #f44336;
         }
-        
-        /* 用户消息中的图片 */
         .user-image {
             max-width: 200px;
             max-height: 200px;
@@ -416,7 +439,7 @@
     <div class="container">
         <div class="header">
             <div>
-                <h1>🤖 我就不搭理你怎么了</h1>
+                <h1>🤖 AI 助手增强版</h1>
                 <div class="workspace-info" id="workspaceInfo">📁 项目路径: {{ default_work_dir }}</div>
             </div>
             <div class="toolbar">
@@ -441,6 +464,11 @@
         </div>
         
         <div class="chat-area" id="chatArea">
+            <!-- 🔥 新增：滚动提示 -->
+            <div class="scroll-indicator" id="scrollIndicator" onclick="scrollToBottom(true)">
+                ↓ 新消息
+            </div>
+            
             <div class="message assistant">
                 <div class="message-content">
                     <p>👋 你好！我是增强版 AI 助手，我可以帮你：</p>
@@ -457,6 +485,7 @@
                     <ul>
                         <li>🎯 设置项目路径，AI 可以访问和修改项目中的文件</li>
                         <li>⏹️ 点击"停止"按钮可以随时中断 AI 的回复</li>
+                        <li>🖱️ 鼠标悬停在聊天区域时，暂停自动滚动</li>
                         <li>📷 支持粘贴或上传图片（截图、代码、错误信息等）</li>
                         <li>📝 完整的 Markdown 支持，代码高亮显示</li>
                     </ul>
@@ -486,12 +515,17 @@
         const projectPath = document.getElementById('projectPath');
         const workspaceInfo = document.getElementById('workspaceInfo');
         const imagePreviewArea = document.getElementById('imagePreviewArea');
+        const scrollIndicator = document.getElementById('scrollIndicator');
         
         let sessionId = 'session_' + Date.now();
         let isProcessing = false;
         let currentProjectPath = '{{ default_work_dir }}';
-        let uploadedImages = [];  // 存储上传的图片
-
+        let uploadedImages = [];
+        
+        // 🔥 新增：控制自动滚动
+        let isMouseOverChat = false;
+        let shouldAutoScroll = true;
+        
         // 配置 marked
         marked.setOptions({
             highlight: function(code, lang) {
@@ -502,6 +536,30 @@
             },
             breaks: true,
             gfm: true
+        });
+
+        // 🔥 新增：监听鼠标进入/离开聊天区域
+        chatArea.addEventListener('mouseenter', function() {
+            isMouseOverChat = true;
+            shouldAutoScroll = false;
+        });
+        
+        chatArea.addEventListener('mouseleave', function() {
+            isMouseOverChat = false;
+            shouldAutoScroll = true;
+            scrollIndicator.classList.remove('show');
+        });
+        
+        // 🔥 新增：监听滚动事件
+        chatArea.addEventListener('scroll', function() {
+            const isAtBottom = chatArea.scrollHeight - chatArea.scrollTop <= chatArea.clientHeight + 50;
+            
+            if (isAtBottom) {
+                shouldAutoScroll = true;
+                scrollIndicator.classList.remove('show');
+            } else if (!isMouseOverChat) {
+                scrollIndicator.classList.add('show');
+            }
         });
 
         // 加载当前项目路径
@@ -570,7 +628,7 @@
                     reader.readAsDataURL(file);
                 }
             }
-            event.target.value = '';  // 清空 input，允许重复选择同一文件
+            event.target.value = '';
         }
 
         // 添加图片预览
@@ -765,7 +823,6 @@
             } else {
                 contentDiv.textContent = content;
                 
-                // 添加用户上传的图片
                 if (images && images.length > 0) {
                     images.forEach(imgData => {
                         const img = document.createElement('img');
@@ -781,9 +838,14 @@
             scrollToBottom();
         }
 
-        // 滚动到底部
-        function scrollToBottom() {
-            chatArea.scrollTop = chatArea.scrollHeight;
+        // 🔥 修改：智能滚动到底部
+        function scrollToBottom(force = false) {
+            if (force || shouldAutoScroll) {
+                chatArea.scrollTop = chatArea.scrollHeight;
+                scrollIndicator.classList.remove('show');
+            } else if (!isMouseOverChat && isProcessing) {
+                scrollIndicator.classList.add('show');
+            }
         }
 
         // 清空对话
@@ -800,7 +862,7 @@
                 })
             });
             
-            chatArea.innerHTML = '';
+            chatArea.innerHTML = '<div class="scroll-indicator" id="scrollIndicator" onclick="scrollToBottom(true)">↓ 新消息</div>';
             if (!silent) {
                 addMessage('assistant', '✅ 对话已清空');
             }
